@@ -12,15 +12,37 @@ class PedidoViewSet(viewsets.ModelViewSet):
     permission_classes = [IsSameInmobiliaria]
     
     def get_queryset(self):
+        """Filtrar pedidos según el tipo de usuario"""
         user = self.request.user
-        if hasattr(user, 'id_inmobiliaria'):
+        
+        # Superusuarios ven todos los pedidos
+        if user.is_superuser:
+            return Pedido.objects.all().select_related('cliente', 'id_inquilino')
+        
+        # Usuarios normales solo ven de su inquilino
+        if hasattr(user, 'id_inquilino') and user.id_inquilino:
             return Pedido.objects.filter(
-                id_inmobiliaria=user.id_inmobiliaria
+                id_inquilino=user.id_inquilino
             ).select_related('cliente')
+        
         return Pedido.objects.none()
     
     def get_serializer_context(self):
+        """Pasar contexto necesario al serializer"""
         context = super().get_serializer_context()
-        if hasattr(self.request.user, 'id_inmobiliaria'):
-            context['user_inmobiliaria'] = self.request.user.id_inmobiliaria
+        context['request'] = self.request
+        
+        if hasattr(self.request.user, 'id_inquilino'):
+            context['user_inquilino'] = self.request.user.id_inquilino
+        
         return context
+    
+    def perform_create(self, serializer):
+        """Asignar automáticamente la inmobiliaria al crear"""
+        # El serializer ya maneja la asignación automática
+        serializer.save()
+    
+    def perform_update(self, serializer):
+        """Prevenir cambios de inmobiliaria en actualizaciones"""
+        # El serializer ya maneja la prevención de cambios
+        serializer.save()

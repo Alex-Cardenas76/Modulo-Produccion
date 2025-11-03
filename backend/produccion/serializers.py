@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import OrdenProduccion
-from base.models import Cliente, Usuario
+from django.contrib.auth import get_user_model
+from base.models import Cliente
 from pedidos.models import Pedido
 
 class OrdenProduccionSerializer(serializers.ModelSerializer):
@@ -13,22 +14,33 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'numero_op', 'pedido', 'pedido_codigo', 'cliente', 'cliente_nombre', 
             'descripcion', 'tipo', 'estado', 'prioridad', 'operario', 
-            'operario_nombre', 'fecha_estimada', 'id_inmobiliaria',
+            'operario_nombre', 'fecha_estimada', 'id_inquilino',
             'creado_en', 'actualizado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'actualizado_en']
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'id_inquilino']  # id_inquilino siempre readonly
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        user_inmobiliaria = self.context.get('user_inmobiliaria')
-        if user_inmobiliaria:
+        User = get_user_model()
+        request = self.context.get('request')
+        user_inquilino = self.context.get('user_inquilino')
+        
+        # Filtrar campos relacionados por inquilino
+        if user_inquilino:
             # Solo pedidos del mismo inquilino
-            self.fields['pedido'].queryset = Pedido.objects.filter(id_inmobiliaria=user_inmobiliaria)
+            self.fields['pedido'].queryset = Pedido.objects.filter(id_inquilino=user_inquilino)
             # Solo operarios del mismo inquilino
-            self.fields['operario'].queryset = Usuario.objects.filter(
+            self.fields['operario'].queryset = User.objects.filter(
                 rol='Operario',
-                id_inmobiliaria=user_inmobiliaria
+                id_inquilino=user_inquilino
             )
+        
+        # Ocultar id_inquilino para usuarios no superusuarios
+        if request and hasattr(request, 'user'):
+            if not request.user.is_superuser:
+                # Remover id_inquilino de los campos visibles
+                if 'id_inquilino' in self.fields:
+                    del self.fields['id_inquilino']
     
     def validate(self, data):
         required_fields = ['numero_op', 'pedido', 'tipo', 'estado', 'prioridad', 'operario', 'fecha_estimada']
@@ -38,13 +50,43 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
+        """Asignar automáticamente cliente e inquilino"""
         pedido = validated_data.get('pedido')
         request = self.context.get('request')
+        
+        # Autocompletar cliente según pedido
         if pedido:
             validated_data['cliente'] = pedido.cliente
-        if request and hasattr(request, 'user'):
-            validated_data['id_inmobiliaria'] = request.user.id_inmobiliaria
+        
+        # Asignar automáticamente el inquilino del usuario
+        if request and hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
+            validated_data['id_inquilino'] = request.user.id_inquilino
+        
         return super().create(validated_data)
+    
+    def update(self, instance, validated_data):
+        """Prevenir cambio de inquilino en actualizaciones"""
+        # Remover id_inquilino de validated_data para prevenir cambios accidentales
+        validated_data.pop('id_inquilino', None)
+        
+        # Autocompletar cliente si se cambia el pedido
+        pedido = validated_data.get('pedido')
+        if pedido:
+            validated_data['cliente'] = pedido.cliente
+        
+        return super().update(instance, validated_data)
+    
+    def to_representation(self, instance):
+        """Personalizar la representación según el tipo de usuario"""
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        
+        # Solo mostrar id_inquilino a superusuarios
+        if request and hasattr(request, 'user'):
+            if not request.user.is_superuser and 'id_inquilino' in data:
+                del data['id_inquilino']
+        
+        return data
     
     def validate_numero_op(self, value):
         # Verificar que el número de OP sea único
@@ -64,7 +106,7 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
         # Verificar que todos los campos requeridos estén presentes
         required_fields = ['numero_op', 'pedido', 'cliente', 'descripcion', 
                           'tipo', 'estado', 'prioridad', 'operario', 
-                          'fecha_estimada', 'id_inmobiliaria']
+                          'fecha_estimada', 'id_inquilino']  #aqui
         
         for field in required_fields:
             if field not in data and (not self.instance or not getattr(self.instance, field)):
