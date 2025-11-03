@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     # Local apps
     'base',
     'produccion',
+    'pedidos',
 ]
 
 MIDDLEWARE = [

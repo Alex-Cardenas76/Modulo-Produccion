@@ -12,15 +12,22 @@ class OrdenProduccionViewSet(viewsets.ModelViewSet):
     serializer_class = OrdenProduccionSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_class = OrdenProduccionFilter
-    search_fields = ['numero_op', 'cliente__nombre', 'pedido', 'descripcion']
+    search_fields = ['numero_op', 'cliente__nombre', 'pedido__codigo', 'descripcion']
     permission_classes = [IsSameInmobiliaria]
     
     def get_queryset(self):
-        # Filtrar por inmobiliaria del usuario autenticado
         user = self.request.user
         if hasattr(user, 'id_inmobiliaria'):
-            return OrdenProduccion.objects.filter(id_inmobiliaria=user.id_inmobiliaria)
+            return OrdenProduccion.objects.filter(
+                id_inmobiliaria=user.id_inmobiliaria
+            ).select_related('pedido', 'cliente', 'operario')
         return OrdenProduccion.objects.none()
+    
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if hasattr(self.request.user, 'id_inmobiliaria'):
+            context['user_inmobiliaria'] = self.request.user.id_inmobiliaria
+        return context
     
     def perform_create(self, serializer):
         # Asignar automáticamente la inmobiliaria del usuario autenticado

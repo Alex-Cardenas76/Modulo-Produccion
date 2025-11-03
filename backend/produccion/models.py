@@ -1,5 +1,6 @@
 from django.db import models
 from base.models import Inmobiliaria, Cliente, Usuario
+from pedidos.models import Pedido
 
 class OrdenProduccion(models.Model):
     TIPO_CHOICES = [
@@ -26,16 +27,15 @@ class OrdenProduccion(models.Model):
     ]
     
     numero_op = models.CharField(max_length=20, unique=True)
-    pedido = models.CharField(max_length=20)
-    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name='ordenes')
+    pedido = models.ForeignKey(Pedido, on_delete=models.PROTECT, related_name='ordenes')
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='ordenes')
     descripcion = models.TextField()
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='Pendiente')
     prioridad = models.CharField(max_length=20, choices=PRIORIDAD_CHOICES, default='Normal')
     operario = models.ForeignKey(
         Usuario, 
-        on_delete=models.SET_NULL, 
-        null=True, 
+        on_delete=models.PROTECT, 
         related_name='ordenes_asignadas',
         limit_choices_to={'rol': 'Operario'}
     )
@@ -44,8 +44,14 @@ class OrdenProduccion(models.Model):
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
     
+    def save(self, *args, **kwargs):
+        # Autocompletar cliente según pedido seleccionado
+        if self.pedido and not self.cliente_id:
+            self.cliente = self.pedido.cliente
+        super().save(*args, **kwargs)
+    
     def __str__(self):
-        return self.numero_op
+        return f"{self.numero_op} - {self.estado}"
     
     class Meta:
         verbose_name = "Orden de Producción"
