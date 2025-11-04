@@ -182,7 +182,7 @@ Content-Type: application/json
 {
     "numero_op": "P-31",
     "pedido": 3,
-    "cliente": 3 , # este campo te falto incluir sino no funciona
+    ##"cliente": 3 , # este campo incluir sino no funciona
     "tipo": "Graduación",
     "descripcion": "Actualización desde Postman",
     "estado": "En Proceso",

@@ -17,7 +17,7 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
             'operario_nombre', 'fecha_estimada', 'id_inquilino',
             'creado_en', 'actualizado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'id_inquilino']  # id_inquilino siempre readonly
+        read_only_fields = ['id', 'creado_en', 'actualizado_en', 'id_inquilino', 'cliente']  # cliente se autocompleta
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -42,12 +42,7 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
                 if 'id_inquilino' in self.fields:
                     del self.fields['id_inquilino']
     
-    def validate(self, data):
-        required_fields = ['numero_op', 'pedido', 'tipo', 'estado', 'prioridad', 'operario', 'fecha_estimada']
-        for field in required_fields:
-            if not data.get(field):
-                raise serializers.ValidationError({field: "Este campo es obligatorio."})
-        return data
+
     
     def create(self, validated_data):
         """Asignar automáticamente cliente e inquilino"""
@@ -104,7 +99,7 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         # Verificar que todos los campos requeridos estén presentes
-        # Nota: id_inquilino se asigna automáticamente, no es requerido en la validación
+        # Nota: id_inquilino y cliente se asignan automáticamente, no son requeridos en la validación
         required_fields = ['numero_op', 'pedido', 'descripcion', 
                           'tipo', 'estado', 'prioridad', 'operario', 
                           'fecha_estimada']
