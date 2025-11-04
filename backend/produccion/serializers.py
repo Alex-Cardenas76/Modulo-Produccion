@@ -104,9 +104,10 @@ class OrdenProduccionSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         # Verificar que todos los campos requeridos estén presentes
-        required_fields = ['numero_op', 'pedido', 'cliente', 'descripcion', 
+        # Nota: id_inquilino se asigna automáticamente, no es requerido en la validación
+        required_fields = ['numero_op', 'pedido', 'descripcion', 
                           'tipo', 'estado', 'prioridad', 'operario', 
-                          'fecha_estimada', 'id_inquilino']  #aqui
+                          'fecha_estimada']
         
         for field in required_fields:
             if field not in data and (not self.instance or not getattr(self.instance, field)):

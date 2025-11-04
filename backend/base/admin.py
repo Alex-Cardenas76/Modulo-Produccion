@@ -35,12 +35,26 @@ class ClienteAdmin(admin.ModelAdmin):
         return readonly_fields
     
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        """Filtrar inquilino según el usuario"""
+        """
+        Filtrar inquilino según el usuario.
+        Corrige el KeyError: 'queryset' asegurando que siempre exista un queryset base.
+        """
+        
+        # Obtener el queryset base del campo
+        if 'queryset' not in kwargs:
+            kwargs['queryset'] = db_field.remote_field.model.objects.all()
+        
+        # Filtrar inquilinos
         if db_field.name == "id_inquilino":
-            if not request.user.is_superuser:
-                # Para usuarios normales, filtrar solo su inquilino
-                if hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
-                    kwargs["queryset"] = kwargs["queryset"].filter(id=request.user.id_inquilino.id)
+            if request.user.is_superuser:
+                # Superusuarios ven todos los inquilinos
+                kwargs["queryset"] = Inquilino.objects.all()
+            elif hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
+                # Usuarios normales solo ven su inquilino
+                kwargs["queryset"] = Inquilino.objects.filter(id=request.user.id_inquilino.id)
+            else:
+                # Usuario sin inquilino asignado - mostrar lista vacía
+                kwargs["queryset"] = Inquilino.objects.none()
         
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
     
@@ -56,6 +70,7 @@ class ClienteAdmin(admin.ModelAdmin):
         if hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
             return qs.filter(id_inquilino=request.user.id_inquilino)
         
+        # Usuario sin inquilino asignado - no ve nada
         return qs.none()
     
     def save_model(self, request, obj, form, change):
@@ -67,6 +82,32 @@ class ClienteAdmin(admin.ModelAdmin):
                 obj.id_inquilino = request.user.id_inquilino
         
         super().save_model(request, obj, form, change)
+    
+    def has_add_permission(self, request):
+        """Verificar permisos para agregar clientes"""
+        # Usuarios sin inquilino no pueden crear clientes
+        if not request.user.is_superuser:
+            if not (hasattr(request.user, 'id_inquilino') and request.user.id_inquilino):
+                return False
+        return super().has_add_permission(request)
+    
+    def has_change_permission(self, request, obj=None):
+        """Verificar permisos para modificar clientes"""
+        if not request.user.is_superuser and obj:
+            # Solo puede modificar clientes de su inquilino
+            if hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
+                return obj.id_inquilino == request.user.id_inquilino
+            return False
+        return super().has_change_permission(request, obj)
+    
+    def has_delete_permission(self, request, obj=None):
+        """Verificar permisos para eliminar clientes"""
+        if not request.user.is_superuser and obj:
+            # Solo puede eliminar clientes de su inquilino
+            if hasattr(request.user, 'id_inquilino') and request.user.id_inquilino:
+                return obj.id_inquilino == request.user.id_inquilino
+            return False
+        return super().has_delete_permission(request, obj)
 
 @admin.register(CustomUser)
 class CustomUserAdmin(UserAdmin):
